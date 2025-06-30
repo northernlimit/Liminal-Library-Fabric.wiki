@@ -1,6 +1,8 @@
+⚠⚠ DISCLAIMER!! THIS IS AN ADAPTATION OF LUDOCRYPT'S LIMLIB WIKI FOR THIS FABRIC PORT OF THE LIBRARY ⚠⚠
+
 Welcome to the LimLib wiki! Here you can find all the information about Limlib and how to use it! First things first, lets get you installed with Limlib in the first place!
 ### Installation
-Limlib is a Quilt library, so it is currently only compatible with Quilt and not Fabric.
+This Limlib fork is a Fabric library, so it is currently only compatible with said loader.
 
 In your build.gradle, add Jitpack, then limlib.
 ```gradle
@@ -11,15 +13,11 @@ repositories {
 }
 
 dependencies {
-    modImplementation libs.ludocrypt.limlib
-    include libs.ludocrypt.limlib
+    modImplementation("com.github.northernlimit:Liminal-Library-Fabric:${project.limlib_version}")
+    include("com.github.northernlimit:Liminal-Library-Fabric:${project.limlib_version}")
 }
 ```
-You must also go into your libs.versions.toml
-```toml
-[versions]
-limlib = "11.0.0"
-
-[libraries]
-ludocrypt_limlib = { module = "com.github.LudoCrypt:Liminal-Library", version.ref = "limlib" }
+You must also go into your gradle.properties
+```gradle.properties
+limlib_version = v-11.31
 ```
