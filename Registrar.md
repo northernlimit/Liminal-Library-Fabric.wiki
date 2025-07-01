@@ -1,9 +1,11 @@
 The registrar allows you to manually add and edit datapack registries before Minecraft loads them.
 ## Getting Started
-To get started, find your quilt.mod.json and add the following to your entrypoints block:
+To get started, find your fabric.mod.json and add the following to your entrypoints block:
 ```json
 "entrypoints": {
-	"limlib:registrar": "net.myname.modid.MyRegistrar"
+	"limlib:registrar": [
+            "net.myname.modid.MyRegistrar"
+        ],
 }
 ```
 Of course, replace the entry with the actual path to your class.
@@ -28,8 +30,8 @@ public class MyRegistrar implements LimlibRegistrar {
 	@Override
 	public void registerHooks() {
 		LimlibRegistryHooks.hook(RegistryKeys.BIOME, (infoLookup, registryKey, registry) -> {
-			HolderProvider<PlacedFeature> features = infoLookup.lookup(RegistryKeys.PLACED_FEATURE).get().getter();
-			HolderProvider<ConfiguredCarver<?>> carvers = infoLookup.lookup(RegistryKeys.CONFIGURED_CARVER).get().getter();
+			RegistryEntryLookup<PlacedFeature> features = infoLookup.getRegistryInfo(RegistryKeys.PLACED_FEATURE).orElseThrow().entryLookup();
+			RegistryEntryLookup<ConfiguredCarver<?>> carvers = infoLookup.getRegistryInfo(RegistryKeys.CONFIGURED_CARVER).orElseThrow().entryLookup();
 
 			registry.register(MyBiomes.MY_BIOME, MyBiome.create(features, carvers), Lifecycle.stable());
 		});
