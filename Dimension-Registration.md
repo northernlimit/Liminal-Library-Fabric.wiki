@@ -5,7 +5,7 @@ To create a new dimension, you have to register a `LimlibWorld` inside your regi
 ```java
 public class MyRegistrar implements LimlibRegistrar {
 	
-	public static final Identifier MY_WORLD_ID = new Identifier("modid", "myworld");
+	public static final Identifier MY_WORLD_ID = Identifier.of("modid", "myworld");
 
 	public static final LimlibWorld MY_WORLD =
 	new LimlibWorld(
@@ -13,19 +13,16 @@ public class MyRegistrar implements LimlibRegistrar {
 	(registry) -> 
 		new DimensionOptions(
 			registry.get(RegistryKeys.DIMENSION_TYPE)
-			.getHolder(RegistryKey
-				.of(RegistryKeys.DIMENSION_TYPE, MY_WORLD_ID))
-			.get(),
+			.getOptional(RegistryKey.of(RegistryKeys.DIMENSION_TYPE, MY_WORLD_ID))
+			.orElseThrow(),
 		new MyChunkGenerator(
-			new FixedBiomeSource(registry
-						.get(RegistryKeys.BIOME)
-						.getHolder(MyBiome.MY_BIOME)
-						.get())
+			new MyBiomeSource(...), myExtraArgs...
 	)));
 
 	// This is to access our world more easily
 	public static final RegistryKey<World> MY_WORLD_KEY = RegistryKey.of(RegistryKeys.WORLD, MY_WORLD_ID);
 
+        // Provided by the LimlibRegistrar entrypoint; it's run each time a world is loaded/created before resource reloaders
 	@Override
 	public void registerHooks() {
 		...
@@ -36,8 +33,8 @@ public class MyRegistrar implements LimlibRegistrar {
 		);
 		
 		LimlibRegistryHooks.hook(RegistryKeys.BIOME, (infoLookup, registryKey, registry) -> {
-			RegistryEntryLookup<PlacedFeature> features = infoLookup.getRegistryInfo(RegistryKeys.PLACED_FEATURE).get().entryLookup();
-			RegistryEntryLookup<ConfiguredCarver<?>> carvers = infoLookup.getRegistryInfo(RegistryKeys.CONFIGURED_CARVER).get().entryLookup();
+			RegistryEntryLookup<PlacedFeature> features = infoLookup.getRegistryInfo(RegistryKeys.PLACED_FEATURE).orElseThrow().entryLookup();
+			RegistryEntryLookup<ConfiguredCarver<?>> carvers = infoLookup.getRegistryInfo(RegistryKeys.CONFIGURED_CARVER).orElseThrow().entryLookup();
 
 			registry.add(MyBiome.MY_BIOME, MyBiome.create(features, carvers), Lifecycle.stable());
 		});
@@ -53,8 +50,8 @@ This defines the functional properties of the world (its height, if beds work, t
 More info on dimension types can be found on the Minecraft wiki's [Custom Dimension Type](https://minecraft.wiki/w/Dimension_type) page.
 
 ### Biome Source
-This defines how biomes are generated in the world. Most liminal dimensions will only need one biome, so a FixedBiomeSource is recommended.
-You must define your biome source as an argument to your ChunkGenerator.
+This defines how biomes are generated in the world. Most liminal dimensions will only need one biome, so a FixedBiomeSource is recommended. You could use a MultiNoiseBiomeSource or a custom BiomeSource though.
+You must define your biome source as an argument to your ChunkGenerator, or else biomes won't be generated.
 
 #### Biome
 The biome of the world mostly defines aesthetic properties of the world, like fog and water color. 
@@ -70,6 +67,7 @@ public class MyBiome {
 	public static Biome create(RegistryEntryLookup<PlacedFeature> features, RegistryEntryLookup<ConfiguredCarver<?>> carvers) {
 		Biome.Builder biome = new Biome.Builder();
 
+                // You could technically also add spawners to your custom biome, but it's entirely up to you.
 		SpawnSettings.Builder spawnSettings = new SpawnSettings.Builder();
 
 		GenerationSettings.LookupBackedBuilder generationSettings = new GenerationSettings.LookupBackedBuilder(features, carvers);
@@ -106,14 +104,14 @@ public static final SoundEffects MY_SOUND_EFFECTS = new SoundEffects(
 	Optional.of(new MusicSound(MySoundEvents.MY_MUSIC, 3000, 8000, true)));
 ```
 ### Skybox
-A hook to render a custom skybox
+A hook to render a custom skybox. A textured skybox uses a cubemap to render the sky instead of the usual plain colors. You could define a custom skybox
 ```java
-public static final Skybox MY_SKYBOX = new TexturedSkybox(new Identifier("modid:textures/sky/my_skybox"));
+public static final Skybox MY_SKYBOX = new TexturedSkybox(Identifier.of("modid", "textures/sky/my_skybox"));
 ```
-### DimensionEffects
-Vanillas builtin dimension visual effects; fog color, cloud height, bright or dark lighting, etc
+### LiminalDimensionEffects
+Vanilla's builtin dimension visual effects; fog color, cloud height, bright or dark lighting, etc
 ```java
-public static final DimensionEffects MY_DIMENSION_EFFECTS = new StaticDimensionEffects(
+public static final LiminalDimensionEffects MY_DIMENSION_EFFECTS = new StaticDimensionEffects(
 	/* Cloud Height, empty for No Clouds */ Optional.empty(),
 	/* Alternate Sky Color */ false,
 	/* Sky Type; NONE, NORMAL, END */ "NONE",
@@ -123,12 +121,12 @@ public static final DimensionEffects MY_DIMENSION_EFFECTS = new StaticDimensionE
 	/* Sky Shading */ 1.0F);
 ```
 ### Post Processors
-A post processing shader effect
+A post processing shader effect that you can register to render it depending on the dimension you're in
 ```java
-public static final PostEffect MY_POST_EFFECT = new StaticPostEffect(new Identifier("modid:my_post_effect"));
+public static final PostEffect MY_POST_EFFECT = new StaticPostEffect(Identifier.of("modid", "my_post_effect"));
 ```
 ### Registering
-You have to register these things as well, inside of a hook.
+You have to register these things as well, inside of a registry hook
 ```java
 public class MyRegistrar implements LimlibRegistrar {
 
@@ -139,25 +137,25 @@ public class MyRegistrar implements LimlibRegistrar {
 		...
 		LimlibRegistryHooks.hook(SoundEffects.SOUND_EFFECTS_KEY,
 			(infoLookup, registryKey, registry) -> registry.register(
-				RegistryKey.of(SoundEffects.SOUND_EFFECTS_KEY, new Identifier("modid:mysoundeffects")),
+				RegistryKey.of(SoundEffects.SOUND_EFFECTS_KEY, Identifier.of("modid", "mysoundeffects")),
 				MY_SOUND_EFFECTS,
 				Lifecycle.stable()));
 
 		LimlibRegistryHooks.hook(Skybox.SKYBOX_KEY,
 			(infoLookup, registryKey, registry) -> registry.register(
-				RegistryKey.of(Skybox.SKYBOX_KEY, new Identifier("modid:myskybox")),
+				RegistryKey.of(Skybox.SKYBOX_KEY, Identifier.of("modid", "myskybox")),
 				MY_SKYBOX,
 				Lifecycle.stable()));
 
 		LimlibRegistryHooks.hook(DimensionEffects.DIMENSION_EFFECTS_KEY,
 			(infoLookup, registryKey, registry) -> registry.register(
-				RegistryKey.of(DimensionEffects.DIMENSION_EFFECTS_KEY, new Identifier("modid:mydimensioneffects")),
+				RegistryKey.of(DimensionEffects.DIMENSION_EFFECTS_KEY, Identifier.of("modid", "mydimensioneffects")),
 				MY_DIMENSION_EFFECTS,
 				Lifecycle.stable()));
 
 		LimlibRegistryHooks.hook(PostEffect.POST_EFFECT_KEY,
 			(infoLookup, registryKey, registry) -> registry.register(
-				RegistryKey.of(PostEffect.POST_EFFECT_KEY, new Identifier("modid:myposteffect")),
+				RegistryKey.of(PostEffect.POST_EFFECT_KEY, Identifier.of("modid", "myposteffect")),
 				MY_POST_EFFECT,
 				Lifecycle.stable()));
 	}
