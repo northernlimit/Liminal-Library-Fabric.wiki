@@ -6,21 +6,17 @@ To place a maze in your world you want to give your chunk generator a `MazeGener
 ```java
 public class LevelZeroChunkGenerator extends LiminalChunkGenerator {
 
-	public static final Codec<LevelZeroChunkGenerator> CODEC = RecordCodecBuilder.create((instance) -> {
-		return instance.group(BiomeSource.CODEC.fieldOf("biome_source").stable().forGetter((chunkGenerator) -> {
-			return chunkGenerator.populationSource;
-		}), Codec.INT.fieldOf("width").stable().forGetter((chunkGenerator) -> {
-			return chunkGenerator.mazeGenerator.width;
-		}), Codec.INT.fieldOf("height").stable().forGetter((chunkGenerator) -> {
-			return chunkGenerator.mazeGenerator.height;
-		})).apply(instance, instance.stable(LevelZeroChunkGenerator::new));
-	});
+	public static final MapCodec<LevelZeroChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                BiomeSource.CODEC.fieldOf("biome_source").stable().forGetter(chunkGenerator -> chunkGenerator.biomeSource)
+		Codec.INT.fieldOf("width").stable().forGetter(chunkGenerator -> chunkGenerator.mazeGenerator.width), 
+                Codec.INT.fieldOf("height").stable().forGetter(chunkGenerator -> chunkGenerator.mazeGenerator.height)
+        ).apply(instance, instance.stable(LevelZeroChunkGenerator::new));
 
 	MazeGenerator<MazeComponent> mazeGenerator;
 
 	public LevelZeroChunkGenerator(BiomeSource biomeSource, int width, int height) {
 		super(biomeSource);
-		this.mazeGenerator = new MazeGenerator<MazeComponent>(width, height, /* Cell X Thickness */ 8, /* Cell Y Thickness */ 8, /* Seed Modifier */ 0);
+		this.mazeGenerator = new MazeGenerator<>(width, height, /* Cell X Thickness */ 8, /* Cell Y Thickness */ 8, /* Seed Modifier */ 0);
 	}
 
 }
@@ -33,12 +29,13 @@ To generate it in the world, simply call the `generateMaze` function. You will a
 ```java
 
 @Override
-public CompletableFuture<Chunk> populateNoise(ChunkRegion region, ChunkStatus targetStatus, Executor executor, ServerWorld world, ChunkGenerator generator, StructureTemplateManager structureTemplateManager, ServerLightingProvider lightingProvider, Function<Chunk, CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> fullChunkConverter, List<Chunk> chunks, Chunk chunk) {
+public CompletableFuture<Chunk> populateNoise(ChunkRegion region, ChunkGenerationContext context, 
+                                              BoundedRegionArray<AbstractChunkHolder> chunks, Chunk chunk) {
 	this.mazeGenerator.generateMaze(new Vec2i(chunk.getPos().getStartPos()), chunkRegion, this::newMaze, this::decorateCell);
 	return CompletableFuture.completedFuture(chunk);
 }
 
-public MazeComponent newMaze(ChunkRegion region, Vec2i mazePos, int width, int height, RandomGenerator random) {
+public MazeComponent newMaze(ChunkRegion region, Vec2i mazePos, int width, int height, Random random) {
 	DepthFirstMaze maze = new DepthFirstMaze(width, height, random);
 	maze.generateMaze();
 	return maze;
@@ -76,7 +73,7 @@ The `DilateMaze` algorithm simply takes in a maze and expands it according to so
 The `CombineMaze` algorithm takes in a list of other mazes and stitches them together into one single maze.
 
 ## MazePiece
-To help with generation, `MazePiece` is an enum representing the directions a certain maze cell has. To choose a random `MazePiece` with a random `Manipulation`, you can call `MazePiece#getFromCell` which takes in a `CellState` and a `RandomGenerator`. It is important to note, that the manipulations in this method assume that the base case, ie `Manipulation.NONE`, have specific directions according to their state.
+To help with generation, `MazePiece` is an enum representing the directions a certain maze cell has. To choose a random `MazePiece` with a random `Manipulation`, you can call `MazePiece#getFromCell` which takes in a `CellState` and a `Random`. It is important to note, that the manipulations in this method assume that the base case, ie `Manipulation.NONE`, have specific directions according to their state.
 
 The T piece is assumed to go up, left, down, right.
 
