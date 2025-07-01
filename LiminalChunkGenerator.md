@@ -7,40 +7,41 @@ To create a chunk generator, it's as easy as making a class which extends `Limin
 ```java
 public class LevelZeroChunkGenerator extends AbstractNbtChunkGenerator {
 
-	public static final Codec<LevelZeroChunkGenerator> CODEC = RecordCodecBuilder.create((instance) -> {
-		return instance.group(BiomeSource.CODEC.fieldOf("biome_source").stable().forGetter((chunkGenerator) -> {
-			return chunkGenerator.populationSource;
-		}), NbtGroup.CODEC.fieldOf("nbt_group").stable().forGetter((chunkGenerator) -> {
-			return chunkGenerator.nbtGroup;
-		})).apply(instance, instance.stable(LevelZeroChunkGenerator::new));
-	});
+        // Defining a custom codec lets us use this chunk generator in data driven dimension definitions
+	public static final MapCodec<LevelZeroChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                BiomeSource.CODEC.fieldOf("biome_source").stable().forGetter(chunkGenerator ->  chunkGenerator.biomeSource),
+                NbtGroup.CODEC.fieldOf("nbt_group").stable().forGetter(chunkGenerator -> chunkGenerator.nbtGroup)
+        ).apply(instance, instance.stable(LevelZeroChunkGenerator::new));
 
-	public LevelZeroChunkGenerator(BiomeSource biomeSource) {
-		super(biomeSource, createGroup());
-	}
-
+        // By default, we need a BiomeSource and an NbtGroup, but you could define plenty of arguments. Make sure to include them in the codec!
 	public LevelZeroChunkGenerator(BiomeSource biomeSource, NbtGroup group) {
 		super(biomeSource, group);
 	}
 
+        // This static method serves uniquely the purpose of creating a specific NbtGroup for this chunk generator
 	public static NbtGroup createGroup() {
-		return NbtGroup.Builder.create(MyRegistrar.MY_WORLD_ID)
+		return NbtGroup.Builder
+                                .create(MyRegistrar.MY_WORLD_ID)
 				.with("level_zero_default", 1, 4)
 				.with("level_zero_bottom", "level_zero_bottom_a", "level_zero_bottom_b", "level_zero_bottom_extra")
 				.with("level_zero_top")
 				.build();
 	}
 
+        // By default you would need to override the getCodec method to provide your custom chunk generator codec
 	@Override
-	protected Codec<? extends ChunkGenerator> getCodec() {
+	protected MapCodec<? extends ChunkGenerator> getCodec() {
 		return CODEC;
 	}
 
+        // Here's where we'd like to add all custom logic, like maze generation or nbt structure generation
 	@Override
-	public CompletableFuture<Chunk> populateNoise(ChunkRegion region, ChunkStatus targetStatus, Executor executor, ServerWorld world, ChunkGenerator generator, StructureTemplateManager structureTemplateManager, ServerLightingProvider lightingProvider, Function<Chunk, CompletableFuture<Either<Chunk, ChunkHolder.Unloaded>>> fullChunkConverter, List<Chunk> chunks, Chunk chunk) {
+	public CompletableFuture<Chunk> populateNoise(ChunkRegion region, ChunkGenerationContext context, 
+                                                      BoundedRegionArray<AbstractChunkHolder> chunks, Chunk chunk) {
 		return CompletableFuture.completedFuture(chunk);
 	}
 
+        // Returns the radius in chunks at which blocks can be placed across chunk boundaries, more on this later
 	@Override
 	public int getPlacementRadius() {
 		return 1;
@@ -52,17 +53,14 @@ public class LevelZeroChunkGenerator extends AbstractNbtChunkGenerator {
 	}
 
 	@Override
-	public int getSeaLevel() {
-		return 0;
-	}
-
-	@Override
 	public int getMinimumY() {
 		return 0;
 	}
 
+        // Modify this to debug your custom chunk generation in-game
 	@Override
-	public void method_40450(List<String> list, RandomState randomState, BlockPos pos) {}
+	public void appendDebugHudText(List<String> text, NoiseConfig noiseConfig, BlockPos pos) {
+	}
 
 }
 ```
@@ -71,9 +69,9 @@ Now all of this might seem like a lot, but there's only a few things you really 
 
 ```java
 public class MyChunkGenerators {
-
+        // Don't EVER forget to reference this static init method in your onInitialize entrypoint
 	public static void init() {
-		Registry.register(Registries.CHUNK_GENERATOR, new Identifier("modid:mychunkgenerator"), LevelZeroChunkGenerator.CODEC);
+		Registry.register(Registries.CHUNK_GENERATOR, Identifier.of("modid", "mychunkgenerator"), LevelZeroChunkGenerator.CODEC);
 	}
 
 }
@@ -96,7 +94,7 @@ In the NbtGroup builder, using the `with` function lets you add a 'group' with a
 ```kotlin
 data
 └── modid
-    └── structures
+    └── structure
         └── nbt
             └── myworld
                 ├── level_zero_default
@@ -112,7 +110,7 @@ data
                     └── level_zero_top.nbt
 ```
 
-So creating an NbtGroup using the builder, pass that into your AbstractNbtChunkGenerator. Then, in the populateNoise method is where we can use these! To choose a random nbt from a group, use `nbtGroup.pick("level_zero_default", random)` which will grab a random entry inside 'level_zero_default'.
+So creating an NbtGroup using the builder, pass that into your AbstractNbtChunkGenerator. Then, in the populateNoise method is where we can use these! To choose a random nbt from a group, use `nbtGroup.pick("level_zero_default", random)` which will grab a random entry inside 'level_zero_default'. You can also choose a random group from the NbtGroup through `nbtGroup.chooseGroup(random, "level_zero_default", "level_zero_bottom", "level_zero_top")`. Finally, if you wish to choose a certain structure from a particular group you can make use of `nbtGroup.nbtId("level_zero_default", "level_zero_default_1")`.
 
 To put this nbt in the world, use `generateNbt(chunkRegion, pos, nbtGroup.pick("level_zero_default", random))`, you can also pass in a `Manipulation`, which is just a pair of `BlockRotation` and `BlockMirror`. This, like the name suggests, places that nbt in that position with that rotation and mirror.
 
@@ -134,7 +132,7 @@ protected void modifyStructure(ChunkRegion region, BlockPos pos, BlockState stat
 	super.modifyStructure(region, pos, state, nbt);
 
 	if (state.isOf(Blocks.RED_STAINED_GLASS)) {
-		RandomGenerator random = RandomGenerator.createLegacy(region.getSeed() + LimlibHelper.blockSeed(pos));
+		Random random = RandomGenerator.create(region.getSeed() + LimlibHelper.blockSeed(pos));
 
 		if (random.nextDouble() < 0.5) {
 			region.setBlockState(pos, Blocks.COBWEB.getDefaultState(), Block.NOTIFY_ALL, 1);
@@ -153,5 +151,16 @@ There is also a handy single method for adjusting loot tables!
 @Override
 protected Identifier getContainerLootTable(LootableContainerBlockEntity container) {
 	return container.getCachedState().isOf(Blocks.CHEST) ? LootTables.WOODLAND_MANSION_CHEST : LootTables.SPAWN_BONUS_CHEST;
+}
+```
+
+Furthermore, you can overwrite how Limlib reads block entities' nbt:
+
+```java
+@Override
+protected void readBlockEntityNbt(BlockEntity blockEntity, NbtCompound blockEntityNbt, RegistryWrapper.WrapperLookup lookup) {
+	if (blockEntity.getCachedState().isOf(MyBlocks.CUSTOM_BLOCK)) {
+		blockEntityNbt.putByte("custom_nbt", (byte) 13);
+	}
 }
 ```
